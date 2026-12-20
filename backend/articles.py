@@ -30,7 +30,15 @@ from backend.config import (
 from backend.account_pool import borrow_session, borrow_weread_session, account_pool, get_weread_session
 from backend.accounts import biz_to_book_id
 # 微信客户端全量通道（profile_ext）：有凭证时优先走这里，可抓取公众号全量历史文章
-from backend.wechat_client import has_client_credential, fetch_articles_via_profile_ext
+# 注：开源仓库默认不包含私有的 backend/wechat_client，缺省时平滑降级为微信读书通道
+try:
+    from backend.wechat_client import has_client_credential, fetch_articles_via_profile_ext
+except ImportError:
+    def has_client_credential() -> bool:
+        return False
+
+    def fetch_articles_via_profile_ext(*args, **kwargs):
+        return ([], 0, False, 0)
 
 articles_bp = Blueprint("articles", __name__, url_prefix="/api/articles")
 
@@ -812,7 +820,6 @@ def get_articles(fakeid):
 
     # 2. 优先尝试 MMTLS 客户端全量直连通道
     if is_native_mode and not str(fakeid).startswith("IMP_"):
-        from backend.wechat_client.profile_ext import has_client_credential, fetch_articles_via_profile_ext
         if has_client_credential():
             try:
                 res = fetch_articles_via_profile_ext(

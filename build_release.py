@@ -84,9 +84,10 @@ def main():
         "backend.downloader",
         "backend.own_export",
         "backend.collection_export",
-        "backend.wechat_client",
         "backend.weread_signer",
     ]
+    if (project_root / "backend" / "wechat_client").exists():
+        hidden_imports.append("backend.wechat_client")
 
     hidden_args = []
     for h in hidden_imports:

@@ -17,7 +17,29 @@
 
 from flask import Blueprint, jsonify, request
 
-from backend.wechat_client import sniffer_manager
+try:
+    from backend.wechat_client import sniffer_manager
+except ImportError:
+    class _UnavailableSnifferManager:
+        def start(self, timeout=120):
+            return {
+                "phase": "unavailable",
+                "message": "开源构建版未包含私有微信客户端抓包通道，请使用微信读书通道登录",
+                "remaining_seconds": 0,
+            }
+
+        def get_status(self):
+            return {
+                "phase": "idle",
+                "message": "微信客户端抓包通道未启用（当前使用微信读书通道）",
+                "remaining_seconds": 0,
+            }
+
+        def stop(self, reason=""):
+            return self.get_status()
+
+    sniffer_manager = _UnavailableSnifferManager()
+
 from backend.wechat_auth import get_client_auth_status
 
 # 蓝图挂载前缀：/api/wechat/credential/xxx

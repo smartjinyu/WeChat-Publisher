@@ -26,11 +26,16 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
 
-      - name: Verify filename sanitization on Windows
-        run: python tests/test_sanitize_paths.py
+      - name: Verify app import and Windows filename sanitization
+        run: |
+          python -c "import app; print('APP IMPORT OK')"
+          python tests/test_sanitize_paths.py
 
       - name: Build Windows portable zip
         run: python build_release.py
+
+      - name: Smoke test built Windows executable
+        run: python tests/smoke_test_exe.py dist/WeChat-Publisher/WeChat-Publisher.exe
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
