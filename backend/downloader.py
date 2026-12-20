@@ -7,6 +7,7 @@
 import sys
 import os
 import re
+import unicodedata
 import json
 import shutil
 import subprocess
@@ -29,10 +30,39 @@ logger = logging.getLogger(__name__)
 
 MPVIDEO_RE = re.compile(r'(?:https?:)?//mpvideo\.qpic\.cn/[^"\'\s<>]+?\.mp4(?:\?[^"\'\s<>]+)?', re.I)
 
+_WIN_RESERVED_NAMES = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
 
-def sanitize(name: str, mx: int = 60) -> str:
-    """清理文件名"""
-    return re.sub(r'[\\/*?:"<>|]', "_", name.strip())[:mx].rstrip("_") or "article"
+
+def sanitize(name: str, mx: int = 60, strip_emoji: bool = False) -> str:
+    """清理文件名/目录名，兼容 Windows 路径规范"""
+    if not name:
+        return "article"
+    # 1. 解码 HTML 实体（如 &#10; &nbsp; &quot;）
+    s = unescape(str(name))
+    # 2. 将 ASCII 控制字符（含 \r \n \t）、零宽字符和 Unicode 换行符替换为空格
+    s = re.sub(r'[\x00-\x1f\x7f\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]+', ' ', s)
+    # 3. 替换 Windows 禁止的路径字符
+    s = re.sub(r'[\\/*?:"<>|]', '_', s)
+    # 4. 可选：过滤 Emoji / 特殊符号
+    if strip_emoji:
+        s = "".join(
+            ch for ch in s
+            if ch not in ("\ufe0e", "\ufe0f")
+            and unicodedata.category(ch) not in ("So", "Cs", "Co", "Cf")
+        )
+    # 5. 合并多余空白，截断后再去掉首尾空格、点号与下划线（Windows 禁止以 '.' 或空格结尾）
+    s = re.sub(r'\s+', ' ', s).strip(" ._")
+    s = s[:mx].rstrip(" ._")
+    # 6. 规避 Windows 保留设备名
+    if not s:
+        return "article"
+    if s.upper().split(".")[0] in _WIN_RESERVED_NAMES:
+        s = f"_{s}"
+    return s
 
 
 class HTMLToMarkdownParser(HTMLParser):

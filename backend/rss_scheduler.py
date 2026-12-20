@@ -560,7 +560,7 @@ class RssScheduler:
     def _fetch_for_account(self, sub: dict):
         """为单个订阅抓取最新文章并执行离线下载（由线程池调度）"""
         from backend.articles import _fetch_articles_page
-        from backend.downloader import download_single_article
+        from backend.downloader import download_single_article, sanitize
         from backend.config import load_json, save_json, DOWNLOAD_HISTORY_FILE, OUTPUT_DIR, get_settings
 
         fakeid = sub["fakeid"]
@@ -612,7 +612,7 @@ class RssScheduler:
 
                 if new_articles:
                     # 准备下载目录
-                    out_dir = OUTPUT_DIR / nickname
+                    out_dir = OUTPUT_DIR / sanitize(nickname)
                     out_dir.mkdir(parents=True, exist_ok=True)
 
                     settings = get_settings()

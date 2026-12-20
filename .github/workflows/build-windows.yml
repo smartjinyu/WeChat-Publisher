@@ -1,0 +1,40 @@
+name: Build Windows Patched
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "fix/**"
+      - "main"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Verify filename sanitization on Windows
+        run: python tests/test_sanitize_paths.py
+
+      - name: Build Windows portable zip
+        run: python build_release.py
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WeChat-Publisher-Windows-patched
+          path: dist/WeChat-Publisher-Windows-*.zip
+          if-no-files-found: error

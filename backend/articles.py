@@ -1172,11 +1172,11 @@ def download_one():
         _finish_single_task(task_id, False, f"不支持的格式: {fmt}")
         return jsonify({"error": f"不支持的格式: {fmt}"}), 400
 
-    from backend.downloader import download_single_article
+    from backend.downloader import download_single_article, sanitize
 
     settings = get_settings()
     download_dir_str = settings.get("download_dir") or str(OUTPUT_DIR)
-    out_dir = Path(download_dir_str) / account_name
+    out_dir = Path(download_dir_str) / sanitize(account_name)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     try:
@@ -1254,13 +1254,15 @@ def export_article_data():
     if not articles:
         return jsonify({"error": "没有可导出的文章数据"}), 400
 
+    from backend.downloader import sanitize
+
     settings = get_settings()
     download_dir = Path(settings.get("download_dir") or str(OUTPUT_DIR))
-    out_dir = download_dir / account_name
+    out_dir = download_dir / sanitize(account_name)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     def _safe(name: str) -> str:
-        return re.sub(r'[\\/:*?"<>|]', "_", name or "").strip() or "公众号"
+        return sanitize(name or "", mx=60) if (name or "").strip() else "公众号"
 
     stamp = datetime.now().strftime("%Y-%m-%d")
     label = f"_{_safe(range_label)}" if range_label else ""
@@ -1798,13 +1800,13 @@ def _do_batch_download(task_id: str, articles: list, account_name: str, formats=
       formats=None 时按全局设置生成全部格式（md/html/txt/pdf/docx），否则只生成指定格式。
       image_mode 三档：thumbnail（缩略图）/ original（原图）/ none（无图）。
     """
-    from backend.downloader import download_single_article
+    from backend.downloader import download_single_article, sanitize
 
     settings = get_settings()
     delay = settings.get("request_delay", 0.8)
     max_retries = settings.get("max_retries", 3)
 
-    out_dir = OUTPUT_DIR / account_name
+    out_dir = OUTPUT_DIR / sanitize(account_name)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     history = load_json(DOWNLOAD_HISTORY_FILE, [])
@@ -1936,7 +1938,7 @@ def _do_batch_download(task_id: str, articles: list, account_name: str, formats=
                 settings2 = get_settings()
                 download_dir_str2 = settings2.get("download_dir") or str(OUTPUT_DIR)
                 # 合集文件放到 download_dir/{账号}/ 下，确保 /serve-file 能直接提供下载
-                coll_out_dir = Path(download_dir_str2) / account_name
+                coll_out_dir = Path(download_dir_str2) / sanitize(account_name)
 
                 # 合集格式跟随面板选择；xlsx 文章清单表始终附带（对齐桌面端合集结构）
                 coll_formats = set(formats) if formats else None
@@ -1999,11 +2001,11 @@ def _do_batch_download(task_id: str, articles: list, account_name: str, formats=
 
 def _download_article_into_task(task_id: str, article: dict, account_name: str, history: list, index: int = 0):
     """Download one article and update task progress."""
-    from backend.downloader import download_single_article
+    from backend.downloader import download_single_article, sanitize
 
     settings = get_settings()
     max_retries = settings.get("max_retries", 3)
-    out_dir = OUTPUT_DIR / account_name
+    out_dir = OUTPUT_DIR / sanitize(account_name)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     link = article.get("link", "")

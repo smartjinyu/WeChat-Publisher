@@ -42,6 +42,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from backend.downloader import sanitize as _sanitize_fs_name
 from backend.own_export.brand import BRAND_OFFICIAL_ACCOUNT, BRAND_FOOTER_NOTE, BRAND_DISCLAIMER
 
 # 与 ZipExporter 一致的常量
@@ -56,8 +57,11 @@ _IMG_EXT_RE = re.compile(r"\.(jpg|jpeg|png|gif|webp|bmp)$", re.IGNORECASE)
 
 
 def _sanitize_title(name: str, max_len: int = 45) -> str:
-    """单篇文件名净化：替换 Windows 非法字符并限长（与 ZipExporter 的 clean_title 规则一致）"""
-    return re.sub(r'[\\/:*?"<>|]', "_", name or "").strip()[:max_len] or "文章"
+    """单篇文件名净化：兼容 Windows 路径规范（含换行/控制字符/尾点/保留名）"""
+    if not (name or "").strip():
+        return "文章"
+    cleaned = _sanitize_fs_name(name, mx=max_len)
+    return "文章" if cleaned == "article" and (name or "").strip().lower() != "article" else cleaned
 
 
 def _prepare_articles(art_dirs: List[Path]) -> List[Dict]:
@@ -933,7 +937,8 @@ def export_collection_folder(
 
     # 导出文件夹沿用「仅日期」命名（恢复之前的样式）：如 【作者】文章合集_2026-10-18。
     stamp = datetime.now().strftime("%Y-%m-%d")
-    save_dir = Path(base_dir) / f"【{author_name}】文章合集_{stamp}"
+    safe_author = _sanitize_title(author_name, max_len=45)
+    save_dir = Path(base_dir) / f"【{safe_author}】文章合集_{stamp}"
 
     # 【同一天重复导出：先清空再重建】文件夹是「仅日期」命名，同一天导出多次会落到同一个目录。
     # 若直接复用，上一轮的产物会残留下来，后果有三个：
@@ -969,14 +974,14 @@ def export_collection_folder(
     # ── 1. 合并总文档（勾选的每种格式一份）──
     if "md" in want or True:  # MD 合集始终提供（单篇知识库的合集形态）
         try:
-            p = merged_dir / f"【合并合集】{author_name}_微信公众号_文章合集.md"
+            p = merged_dir / f"【合并合集】{safe_author}_微信公众号_文章合集.md"
             _build_merged_markdown(articles, p, author_name)
             files["md"] = str(p)
         except Exception as e:
             print(f"[collection_export] MD 合集失败: {e}", flush=True)
     if "html" in want:
         try:
-            p = merged_dir / f"【合并合集】{author_name}_微信公众号_离线网页电子书.html"
+            p = merged_dir / f"【合并合集】{safe_author}_微信公众号_离线网页电子书.html"
             # 先构建字符串，再把 ../images/ 引用内嵌成 base64，让这个 HTML 自包含
             html_text = _build_premium_html(articles, author_name, is_pdf=False)
             p.write_text(_inline_images_into_html(html_text, save_dir / "images"), encoding="utf-8")
@@ -986,8 +991,8 @@ def export_collection_folder(
     if "pdf" in want:
         try:
             for v_idx, (tag, chunk) in enumerate(_chunk_volumes(articles), 1):
-                name = (f"【合并合集】{author_name}_微信公众号_排版打印.pdf" if not tag
-                        else f"【合并合集】{author_name}_微信公众号_排版打印_{tag}.pdf")
+                name = (f"【合并合集】{safe_author}_微信公众号_排版打印.pdf" if not tag
+                        else f"【合并合集】{safe_author}_微信公众号_排版打印_{tag}.pdf")
                 p = merged_dir / name
                 if _render_pdf(_build_premium_html(chunk, author_name, is_pdf=True, volume_tag=tag or ""), p, save_dir):
                     files["pdf" if v_idx == 1 else f"pdf_vol{v_idx}"] = str(p)
@@ -996,8 +1001,8 @@ def export_collection_folder(
     if "docx" in want:
         try:
             for v_idx, (tag, chunk) in enumerate(_chunk_volumes(articles), 1):
-                name = (f"【合并合集】{author_name}_微信公众号_Word文档.docx" if not tag
-                        else f"【合并合集】{author_name}_微信公众号_Word文档_{tag}.docx")
+                name = (f"【合并合集】{safe_author}_微信公众号_Word文档.docx" if not tag
+                        else f"【合并合集】{safe_author}_微信公众号_Word文档_{tag}.docx")
                 p = merged_dir / name
                 if _build_merged_docx_file(chunk, p, author_name, save_dir, volume_tag=tag or ""):
                     files["docx" if v_idx == 1 else f"docx_vol{v_idx}"] = str(p)
@@ -1005,7 +1010,7 @@ def export_collection_folder(
             print(f"[collection_export] DOCX 合集失败: {e}", flush=True)
     if "txt" in want:
         try:
-            p = merged_dir / f"【合并合集】{author_name}_微信公众号_纯文本语料.txt"
+            p = merged_dir / f"【合并合集】{safe_author}_微信公众号_纯文本语料.txt"
             _build_merged_txt(articles, p, author_name)
             files["txt"] = str(p)
         except Exception as e:
@@ -1131,6 +1136,7 @@ def _build_xlsx(articles: List[Dict], save_dir: Path, author: str) -> Optional[P
         ws.cell(row=i + 1, column=7, value=art["url"])
     for col, w in enumerate([6, 45, 18, 10, 10, 50, 60], 1):
         ws.column_dimensions[ws.cell(row=1, column=col).column_letter].width = w
-    out = save_dir / f"【{author}】微信公众号文章合集.xlsx"
+    safe_author = _sanitize_title(author, max_len=45)
+    out = save_dir / f"【{safe_author}】微信公众号文章合集.xlsx"
     wb.save(str(out))
     return out
